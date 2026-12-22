@@ -9,7 +9,9 @@ STAMP="$(date +%Y%m%d-%H%M%S)"
 # Outside mods/ and layouts/: a backed-up mod folder left in mods/ would load as a mod of its own.
 BACKUP="$HERDR_HOME/backups/ocean-$STAMP"
 LAYOUT="ocean"
-MODS=(sea-crew sea-toast sea-status sea-realms sea-reef)
+DEFAULT_LAYOUT="ocean-wave"
+LAYOUTS=(ocean ocean-wave ocean-chat)
+MODS=(sea-crew sea-toast sea-status sea-realms sea-reef sea-wave sea-chat)
 THEMES=(reef abyss)
 
 fail() { echo "install.sh: $*" >&2; exit 1; }
@@ -39,10 +41,12 @@ for theme in "${THEMES[@]}"; do
 done
 keep_aside "backgrounds/$LAYOUT"
 cp -R "$REPO/backgrounds/$LAYOUT" "$HERDR_HOME/backgrounds/$LAYOUT"
-for file in "$LAYOUT.json" "$LAYOUT.png"; do
-  keep_aside "layouts/$file"
-  cp "$REPO/layouts/$file" "$HERDR_HOME/layouts/"
+for layout_name in "${LAYOUTS[@]}"; do
+  keep_aside "layouts/$layout_name.json"
+  cp "$REPO/layouts/$layout_name.json" "$HERDR_HOME/layouts/"
 done
+keep_aside "layouts/$LAYOUT.png"
+cp "$REPO/layouts/$LAYOUT.png" "$HERDR_HOME/layouts/"
 
 # Sounds and program icons live in the person's own files, not the layout, so they are merged in.
 merge_json() {
@@ -78,8 +82,8 @@ if command -v herdr-app >/dev/null; then
   for mod in "${MODS[@]}"; do
     (cd "$HERDR_HOME" && herdr-app check "mods/$mod") || fail "mods/$mod did not load; see the message above."
   done
-  herdr-app do layout.switch "{\"name\":\"$LAYOUT\"}" >/dev/null \
-    || echo "Herdr isn't running: pick Ocean with ctrl-shift-l when it opens."
+  herdr-app do layout.switch "{\"name\":\"$DEFAULT_LAYOUT\"}" >/dev/null \
+    || echo "Herdr isn't running: pick Ocean Wave ($DEFAULT_LAYOUT) with ctrl-shift-l when it opens."
 fi
 
 if [ "$(uname)" = "Darwin" ] && ! command -v terminal-notifier >/dev/null; then

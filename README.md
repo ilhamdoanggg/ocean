@@ -4,6 +4,14 @@ An ocean-themed [Herdr](https://herdr.dev) layout — a small underwater **ocean
 
 ![Ocean preview](layouts/ocean.png)
 
+## Layouts Included (switch anytime with `ctrl-shift-l`)
+
+- **`ocean`** ([layouts/ocean.json](layouts/ocean.json)): Sidebar workspace with `sea-realms` (Sea Zones), `sea-crew` (Agents), `sea-reef` strip, and `sea-status` bar.
+- **`ocean-wave`** ([layouts/ocean-wave.json](layouts/ocean-wave.json)): Scenic top ocean wave panorama (`sea-wave`) using `backgrounds/ocean` with animated rolling waves, a scrolling marquee ticker, and swimming sea creatures; click any creature to focus its terminal below.
+- **`ocean-chat`** ([layouts/ocean-chat.json](layouts/ocean-chat.json)): Reef-channel chat (`sea-chat`) where spaces are `#channels`, agents post status messages as sea-creature teammates, and clicking a message opens its terminal thread on the right.
+
+All three layouts share `sea-crew` sprites, `sea-realms` zone emblems, `reef`/`abyss` themes, `sea-status`, `sea-toast`, and the ocean backgrounds.
+
 ## Highlights
 
 - **Sea Crew (agents):** animated pixel animal/fish sprites (no LOTR characters) with working/idle/blocked/done states, rare variants, and an ultra-rare dolphin variant.
@@ -61,11 +69,15 @@ herdr-app do layout.switch --name ocean
 .
 ├── layouts/
 │   ├── ocean.json              # Herdr layout (sea-realms + sea-crew + sea-status + sea-toast)
+│   ├── ocean-wave.json         # Scenic wave panorama layout (sea-wave + terminals + sea-status)
+│   ├── ocean-chat.json         # Reef-channel chat layout (sea-chat + terminal threads + sea-status)
 │   └── ocean.png               # Preview image
 ├── mods/
 │   ├── sea-crew/               # Agent sprites/casting/logic (animal & fish)
 │   ├── sea-realms/             # Space zones/emblems
 │   ├── sea-reef/               # Animated reef strip (bubbles & swimming fish)
+│   ├── sea-wave/               # Top scenic ocean wave & marquee mod for ocean-wave
+│   ├── sea-chat/               # Channel & message feed mod for ocean-chat
 │   ├── sea-status/             # Status bar (usage + ocean wording)
 │   └── sea-toast/              # Notifications (animal-themed lines/banners)
 ├── themes/
