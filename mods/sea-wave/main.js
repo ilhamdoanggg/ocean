@@ -2,9 +2,9 @@
 // animated rolling waves, a scrolling marquee ticker, and swimming sea-crew agents.
 // Click any creature to focus its terminal below.
 
+import { h_flex, v_flex } from "gpui-base";
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { agents, spaces, terminals, panes, focused, settings, theme, shared, setShared, run, window, layout, checking } from "herdr";
+import { agents, checking, focused, layout, panes, run, setShared, settings, shared, spaces, terminals, theme, window } from "herdr";
 
 const LAYOUT = "ocean-wave";
 const CAST_KEY = "sea-crew.cast";
@@ -42,6 +42,8 @@ const SWAP_LOW = -6;
 const SWAP_HIGH = 7;
 const WORK_PERIOD = 850;
 const IDLE_PERIOD = 1800;
+const BLOCKED_PERIOD = 480;
+const DONE_PERIOD = 1400;
 const SPRITE_SIZE = 108;
 const AMBIENT_SIZE = 84;
 const WAVE_SEGMENTS = 72;
@@ -116,13 +118,96 @@ function twoFrames(first, second, period, size) {
 function heroSprite(spriteBase, status, size = SPRITE_SIZE) {
   if (status === "working") return twoFrames(`${spriteBase}-work`, `${spriteBase}-2`, WORK_PERIOD, size);
   if (status === "idle") return twoFrames(`${spriteBase}-idle`, `${spriteBase}-idle-2`, IDLE_PERIOD, size);
-  const pose = status === "blocked" || status === "done" ? `${spriteBase}-${status}` : spriteBase;
-  return image(`mods/sea-crew/sprites/${pose}.svg`).w(size).h(size).flex_none();
+  if (status === "blocked") return twoFrames(`${spriteBase}-blocked`, spriteBase, BLOCKED_PERIOD, size);
+  if (status === "done") return twoFrames(`${spriteBase}-done`, `${spriteBase}-idle`, DONE_PERIOD, size);
+  return image(`mods/sea-crew/sprites/${spriteBase}.svg`).w(size).h(size).flex_none();
 }
 
 function bubble(size, period, color, low = 0.14, high = 0.78) {
   return div().size(size).rounded(size).bg(color)
     .loop("opacity", { from: low, to: high, period, easing: "ease-in-out" });
+}
+
+function risingBubbleLayer(tick, phase, color, shimmer) {
+  const specs = [
+    { left: 6, size: 5, speed: 1.1, sway: 8, offset: 0 },
+    { left: 16, size: 3, speed: 1.5, sway: 6, offset: 38 },
+    { left: 28, size: 6, speed: 0.9, sway: 10, offset: 72 },
+    { left: 41, size: 4, speed: 1.35, sway: 7, offset: 19 },
+    { left: 54, size: 5, speed: 1.05, sway: 9, offset: 95 },
+    { left: 67, size: 3, speed: 1.6, sway: 5, offset: 51 },
+    { left: 79, size: 6, speed: 0.95, sway: 11, offset: 120 },
+    { left: 91, size: 4, speed: 1.25, sway: 7, offset: 11 },
+  ];
+  return div()
+    .absolute()
+    .top(0)
+    .left(0)
+    .size_full()
+    .children(
+      specs.map((b, i) => {
+        const progress = ((tick * b.speed + b.offset) % 150) / 150; // 0 (bottom) -> 1 (top)
+        const bottomPx = Math.round(progress * 195);
+        const swayPx = Math.round(Math.sin(phase * 1.4 + i * 1.7) * b.sway);
+        return div()
+          .absolute()
+          .bottom(bottomPx)
+          .left(`${b.left}%`)
+          .ml(swayPx)
+          .size(b.size)
+          .rounded(b.size)
+          .bg(i % 2 === 0 ? color : shimmer);
+      })
+    );
+}
+
+function lightRaysLayer(phase, rayColor) {
+  const rays = [10, 28, 48, 68, 86];
+  return div()
+    .absolute()
+    .top(0)
+    .left(0)
+    .size_full()
+    .children(
+      rays.map((pct, i) => {
+        const drift = Math.round(Math.sin(phase * 0.45 + i * 1.3) * 14);
+        const w = 26 + (i % 3) * 12;
+        return div()
+          .absolute()
+          .top(0)
+          .left(`${pct}%`)
+          .ml(drift)
+          .w(w)
+          .h_full()
+          .bg(rayColor)
+          .loop("opacity", { from: 0.08, to: 0.32, period: 2600 + i * 450, easing: "ease-in-out" });
+      })
+    );
+}
+
+function kelpLayer(phase, kelpColor) {
+  const blades = [4, 9, 17, 24, 36, 49, 61, 73, 82, 90, 95];
+  return div()
+    .absolute()
+    .bottom(0)
+    .left(0)
+    .w_full()
+    .h(34)
+    .children(
+      blades.map((pct, i) => {
+        const sway = Math.round(Math.sin(phase * 0.9 + i * 0.85) * 6);
+        const h = 16 + (i % 4) * 5;
+        return div()
+          .absolute()
+          .bottom(0)
+          .left(`${pct}%`)
+          .ml(sway)
+          .w(4)
+          .h(h)
+          .rounded_t(4)
+          .bg(kelpColor);
+      })
+    );
 }
 
 function beacon(color, period) {
@@ -172,28 +257,86 @@ function waveStrip(phase, crestColor, foamColor, baseHeight = 8, amp = 8, freq =
   return h_flex().w_full().items_start().children(segments);
 }
 
-const AMBIENT_POOL = ["clownfish", "seahorse", "turtle", "jellyfish", "tang", "pufferfish", "crab", "octopus"];
+const AMBIENT_POOL = [
+  "dolphin",
+  "shark",
+  "clownfish",
+  "turtle",
+  "octopus",
+  "crab",
+  "pufferfish",
+  "seahorse",
+  "jellyfish",
+  "tang",
+  "dolphin-rare",
+  "clownfish-rare",
+  "turtle-rare",
+  "seahorse-rare",
+  "jellyfish-rare",
+  "tang-rare",
+  "dolphin-sax",
+];
+
+const WEATHERS = [
+  { id: "calm", label: "Calm", icon: "○", ampScale: 0, baseScale: 0, speedScale: 0.4 },
+  { id: "breeze", label: "Breeze", icon: "〰", ampScale: 0.45, baseScale: 0.55, speedScale: 0.8 },
+  { id: "swell", label: "Swell", icon: "≈", ampScale: 1.0, baseScale: 1.0, speedScale: 1.05 },
+  { id: "storm", label: "Storm", icon: "⚡", ampScale: 1.85, baseScale: 1.35, speedScale: 1.55 },
+];
+const WEATHER_CHANGE_TICKS = 600; // ~20s at 33ms/tick
+
+function pickRandomWeather(currentId) {
+  const others = WEATHERS.filter((w) => w.id !== currentId);
+  return others[Math.floor(Math.random() * others.length)];
+}
 
 export default class SeaWave extends View {
   init(_props, cx) {
     this.backdropPending = false;
     this.tick = 0;
-    // Generate randomized swim paths for ambient fish on each load.
-    const pool = [...AMBIENT_POOL].sort(() => Math.random() - 0.5).slice(0, 5);
-    this.fishSeeds = pool.map((base) => ({
+    this.wavePhase = 0;
+    this.weather = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
+    this.ampScale = this.weather.ampScale;
+    this.baseScale = this.weather.baseScale;
+    this.speedScale = this.weather.speedScale;
+    this.weatherTicks = 0;
+    this.nextWeatherAt = WEATHER_CHANGE_TICKS + Math.floor(Math.random() * 300);
+
+    // Generate randomized swim paths for 12 ambient sea creatures on each load.
+    const pool = [...AMBIENT_POOL].sort(() => Math.random() - 0.5).slice(0, 12);
+    this.fishSeeds = pool.map((base, idx) => ({
       base,
-      period: 750 + Math.floor(Math.random() * 550),
-      speed: 0.55 + Math.random() * 0.85,
+      size: 56 + ((idx * 11) % 34), // varied depth sizes (56..89px)
+      period: 700 + Math.floor(Math.random() * 600),
+      speed: 0.55 + Math.random() * 0.95,
       phaseX: Math.random() * Math.PI * 2,
       phaseY: Math.random() * Math.PI * 2,
-      ampX: 10 + Math.random() * 22,
-      ampY: 6 + Math.random() * 14,
+      ampX: 6 + Math.random() * 14,
+      ampY: 6 + Math.random() * 16,
     }));
     if (checking()) return;
     cx.timer.every(ANIM_PERIOD, (cx) => {
       this.tick = (this.tick + 1) % 100000;
+      this.weatherTicks += 1;
+      if (this.weatherTicks >= this.nextWeatherAt) {
+        this.weather = pickRandomWeather(this.weather.id);
+        this.weatherTicks = 0;
+        this.nextWeatherAt = WEATHER_CHANGE_TICKS + Math.floor(Math.random() * 360);
+      }
+      // Smoothly ease wave height and speed toward the current weather.
+      this.ampScale += (this.weather.ampScale - this.ampScale) * 0.025;
+      this.baseScale += (this.weather.baseScale - this.baseScale) * 0.025;
+      this.speedScale += (this.weather.speedScale - this.speedScale) * 0.025;
+      this.wavePhase += 0.08 * this.speedScale;
       cx.notify();
     });
+  }
+
+  cycleWeather() {
+    const idx = WEATHERS.findIndex((w) => w.id === this.weather.id);
+    this.weather = WEATHERS[(idx + 1) % WEATHERS.length];
+    this.weatherTicks = 0;
+    this.nextWeatherAt = WEATHER_CHANGE_TICKS + Math.floor(Math.random() * 360);
   }
 
   syncBackdrop(cx) {
@@ -226,9 +369,14 @@ export default class SeaWave extends View {
     const waveMid = dark ? "#12495ca0" : "#56c2cca0";
     const waveFront = dark ? "#145368c0" : "#3eb4bfc0";
     const foam = dark ? "#5be0ea88" : "#ffffffaa";
+    const rayColor = dark ? "#5be0ea22" : "#ffffff44";
+    const kelpColor = dark ? "#1a686466" : "#2fa89c44";
+    const stormFlash = this.weather.id === "storm" && (this.tick % 97 === 0 || this.tick % 97 === 2);
     const glass = dark ? "#091d26aa" : "#eefafcbb";
 
-    const phase = this.tick * 0.08;
+    const phase = this.wavePhase;
+    const ampScale = this.ampScale;
+    const baseScale = this.baseScale;
     const spaceList = spaces();
     const realms = ensureRealms(spaceList);
     const allPanes = panes();
@@ -303,6 +451,22 @@ export default class SeaWave extends View {
         .hover((el) => el.when(!isFocused, (h) => h.bg(t.hover)))
         .tooltip(`${name} (${agentLabel(a, allPanes)}) · ${mood} — click to focus`)
         .on_click(() => run("pane.focus", { pane: a.pane }))
+        .when(a.status === "working", (el) => {
+          const dots = ".".repeat((Math.floor(this.tick / 12) % 3) + 1);
+          return el.child(
+            h_flex()
+              .gap(4)
+              .px(7)
+              .py(2)
+              .rounded(8)
+              .bg(t.popover)
+              .border_1()
+              .border_color(t.accent)
+              .items_center()
+              .child(svg("mods/workspace-chrome/spinner.svg").size(11).text_color(t.accent).spin(900))
+              .child(div().text_size(10).font_bold().text_color(t.accent).child(`Sedang bekerja${dots}`))
+          );
+        })
         .when(a.status === "blocked", (el) =>
           el.child(
             h_flex()
@@ -346,10 +510,34 @@ export default class SeaWave extends View {
 
     const fishList = dark
       ? [
-          ...this.fishSeeds,
-          { base: "angler", period: 1150, speed: 0.7, phaseX: 1.2, phaseY: 2.4, ampX: 16, ampY: 10 },
-        ]
+        ...this.fishSeeds,
+        { base: "angler", size: 74, period: 1150, speed: 0.7, phaseX: 1.2, phaseY: 2.4, ampX: 10, ampY: 10 },
+        { base: "angler-rare", size: 62, period: 1050, speed: 0.85, phaseX: 3.1, phaseY: 0.9, ampX: 12, ampY: 12 },
+      ]
       : this.fishSeeds;
+
+    const activeHeroes = new Set(list.map((a) => cast[a.address]).filter(Boolean));
+    const sleepingCast = fishList
+      .filter((f) => !activeHeroes.has(f.base.replace(/-rare$|-sax$/, "")))
+      .map((f) => {
+        const y = Number(((Math.sin(phase * 0.45 * f.speed + f.phaseY) + 1) * (f.ampY * 0.5)).toFixed(1)) + 8;
+        const x = Number(((Math.cos(phase * 0.35 * f.speed + f.phaseX) + 1) * (f.ampX * 0.6)).toFixed(1));
+        return v_flex()
+          .flex_none()
+          .items_center()
+          .gap(2)
+          .pt(y)
+          .pl(x)
+          .pr(Number((f.ampX * 1.2 - x).toFixed(1)))
+          .child(
+            div()
+              .text_size(10)
+              .text_color(t.dim)
+              .loop("opacity", { from: 0.2, to: 0.85, period: IDLE_PERIOD, easing: "ease-in-out" })
+              .child("z z")
+          )
+          .child(heroSprite(f.base, "idle", f.size ?? AMBIENT_SIZE));
+      });
 
     const ambientFish = fishList.map((f) => {
       const y = Number(((Math.sin(phase * f.speed + f.phaseY) + 1) * f.ampY).toFixed(1));
@@ -360,16 +548,16 @@ export default class SeaWave extends View {
         .pt(y)
         .pl(x)
         .pr(Number((f.ampX * 2 - x).toFixed(1)))
-        .child(twoFrames(`${f.base}-work`, `${f.base}-2`, f.period, AMBIENT_SIZE));
+        .child(twoFrames(`${f.base}-work`, `${f.base}-2`, f.period, f.size ?? AMBIENT_SIZE));
     });
 
     const tickerItems = list.length
       ? list.map((a) => {
-          const hero = cast[a.address] ?? "dolphin";
-          const name = rare[a.address]?.name ?? `${hero[0].toUpperCase()}${hero.slice(1)}`;
-          const mood = a.status === "blocked" ? "NEEDS HELP" : a.status === "done" ? "Returned" : a.status === "working" ? "On patrol" : "Drifting";
-          return `${name}: ${mood} (${agentLabel(a, allPanes)})`;
-        }).join("  •  ")
+        const hero = cast[a.address] ?? "dolphin";
+        const name = rare[a.address]?.name ?? `${hero[0].toUpperCase()}${hero.slice(1)}`;
+        const mood = a.status === "blocked" ? "NEEDS HELP" : a.status === "done" ? "Returned" : a.status === "working" ? "On patrol" : "Drifting";
+        return `${name}: ${mood} (${agentLabel(a, allPanes)})`;
+      }).join("  •  ")
       : `${REALM_NAMES[activeRealm] ?? "Coral Reef"} — The tide is gentle, start an agent below to ride the waves`;
 
     return v_flex()
@@ -406,6 +594,28 @@ export default class SeaWave extends View {
               .child(svg("mods/workspace-chrome/plus.svg").size(13).text_color(t.muted))
           )
           .child(div().flex_1())
+          .child(
+            h_flex()
+              .id("wave-weather-pill")
+              .flex_none()
+              .gap(5)
+              .px(8)
+              .py(3)
+              .rounded(7)
+              .items_center()
+              .cursor_pointer()
+              .bg(glass)
+              .border_1()
+              .border_color(t.border)
+              .hover((el) => el.bg(t.hover))
+              .tooltip("Ocean weather (click to change)")
+              .on_click(() => {
+                this.cycleWeather();
+                cx.notify();
+              })
+              .child(div().text_size(11).text_color(t.accent).child(this.weather.icon))
+              .child(div().text_size(11).text_color(t.muted).child(this.weather.label))
+          )
           .child(div().text_size(12).text_color(t.foreground).child(summaryText(list)))
       )
       // Main ocean wave scene
@@ -414,16 +624,23 @@ export default class SeaWave extends View {
           .flex_1()
           .relative()
           .justify_between()
-          // Layered animated ocean waves at the top of the scene
-          .child(
-            div()
-              .w_full()
-              .h(28)
-              .relative()
-              .flex_none()
-              .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 0.75 + 2.1, waveBack, foam, 12, 6, 0.16)))
-              .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 1.0 + 0.8, waveMid, foam, 8, 6, 0.2)))
-              .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 1.3, waveFront, foam, 4, 5, 0.24)))
+          // Underwater light rays, rising bubbles, and swaying kelp layers
+          .child(lightRaysLayer(phase, rayColor))
+          .child(risingBubbleLayer(this.tick, phase, glow, shimmer))
+          .child(kelpLayer(phase, kelpColor))
+          .when(stormFlash, (el) => el.child(div().absolute().top(0).left(0).size_full().bg("#ffffff33")))
+          // Layered animated ocean waves at the top of the scene (scales with weather)
+          .when(ampScale >= 0.03 || baseScale >= 0.03, (el) =>
+            el.child(
+              div()
+                .w_full()
+                .h(Math.max(4, Math.round(28 * Math.max(baseScale, ampScale))))
+                .relative()
+                .flex_none()
+                .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 0.75 + 2.1, waveBack, foam, 10 * baseScale, 6 * ampScale, 0.16)))
+                .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 1.0 + 0.8, waveMid, foam, 7 * baseScale, 6 * ampScale, 0.2)))
+                .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 1.3, waveFront, foam, 3 * baseScale, 5 * ampScale, 0.24)))
+            )
           )
           // Shimmering bubbles
           .child(
@@ -447,7 +664,7 @@ export default class SeaWave extends View {
               .gap(16)
               .items_center()
               .justify_center()
-              .when(list.length > 0, (el) => el.children(creatureCards))
+              .when(list.length > 0, (el) => el.children(creatureCards).children(sleepingCast))
               .when(list.length === 0, (el) =>
                 el
                   .children(ambientFish)
@@ -461,7 +678,7 @@ export default class SeaWave extends View {
                       .border_color(t.border)
                       .text_size(12)
                       .text_color(t.foreground)
-                      .child("No active agents — start one in a terminal below")
+                    // .child("No active agents — start one in a terminal below")
                   )
               )
           )
