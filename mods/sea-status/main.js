@@ -3,7 +3,7 @@ import { h_flex } from "gpui-base";
 import { spaces, agents, theme, run, window, keys, setBadge, checking, exec, layoutOptions } from "herdr";
 import { PROVIDERS } from "./usage.js";
 
-// Agent counts by status, most urgent first, in aquascape wording.
+// Agent counts by status, most urgent first, in ocean wording.
 const QUEST = [
   ["blocked", "needs help"],
   ["done", "returned"],

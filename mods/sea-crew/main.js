@@ -80,7 +80,7 @@ function icon(p, size, color) {
   return p.tint ? svg(p.icon).size(size).flex_none().text_color(color) : image(p.icon).w(size).h(size).flex_none();
 }
 
-const CAST = ["dolphin", "shark", "clownfish", "turtle", "octopus", "crab"];
+const CAST = ["dolphin", "shark", "clownfish", "turtle", "octopus", "crab", "pufferfish", "seahorse", "jellyfish", "tang"];
 // Joins the casting only for agents started while the system is dark.
 const DARK_LORD = "angler"; // deep-sea angler in dark mode
 const STILL_STATES = new Set(["idle", "blocked", "done"]);
@@ -94,6 +94,10 @@ const RARE_NAMES = {
   turtle: "Ancient Sea Turtle",
   octopus: "Royal Octopus",
   crab: "King Crab",
+  pufferfish: "Royal Pufferfish",
+  seahorse: "Crystal Seahorse",
+  jellyfish: "Moon Jellyfish",
+  tang: "Regal Tang",
   angler: "Lantern Angler",
 };
 const EDITION_NAMES = { rare: RARE_NAMES, sax: { dolphin: "Disco Dolphin" } };

@@ -157,6 +157,16 @@
           "gap": 8
         },
         {
+          "id": "reef-strip",
+          "type": "block",
+          "content": {
+            "mod": "sea-reef"
+          },
+          "size": {
+            "px": 38
+          }
+        },
+        {
           "id": "status",
           "type": "block",
           "content": {
@@ -171,7 +181,7 @@
     }
   ],
   "background": {
-    "image": "backgrounds/aquascape/light.png",
+    "image": "backgrounds/ocean/light.png",
     "fit": "cover"
   },
   "terminal_opacity": 0.5,
@@ -202,5 +212,5 @@
     "dark": "abyss"
   },
   "ui_font": ".SystemUIFont",
-  "preview": "layouts/aquascape.png"
+  "preview": "layouts/ocean.png"
 }

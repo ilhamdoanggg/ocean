@@ -43,6 +43,22 @@ const HERO_LINES = {
     done: (name) => `${name} cracked the task`,
     blocked: (name) => `${name} is pinched and needs help`,
   },
+  pufferfish: {
+    done: (name) => `${name} smoothly deflated and finished`,
+    blocked: (name) => `${name} puffed up and needs you`,
+  },
+  seahorse: {
+    done: (name) => `${name} drifted home with the result`,
+    blocked: (name) => `${name} is anchored and waiting`,
+  },
+  jellyfish: {
+    done: (name) => `${name} pulsed back with the answer`,
+    blocked: (name) => `${name} is tangled in the drift`,
+  },
+  tang: {
+    done: (name) => `${name} zipped back from the reef`,
+    blocked: (name) => `${name} lost the trail and needs you`,
+  },
   angler: {
     done: (name) => `${name}: the deep is calm`,
     blocked: (name) => `${name}: something stirs below`,

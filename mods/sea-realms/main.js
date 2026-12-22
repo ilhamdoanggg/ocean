@@ -5,7 +5,7 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, checking, settings } from "herdr";
+import { spaces, machines, panes, agents, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, checking, settings } from "herdr";
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -25,7 +25,7 @@ function place(s, ps) {
   const tabs = new Set((s.tabs ?? []).map((c) => c.id));
   return ps.find((p) => tabs.has(p.tab) && p.cwd)?.cwd || s.folder;
 }
-const rowHeight = ({ tree }) => (tree ? 28 : 30);
+const rowHeight = ({ tree }) => (tree ? 28 : 42);
 const RAIL_CELL = 32;
 // A space's name and its git tail never shrink below this, so a short one ("api")
 // stays readable instead of turning into an ellipsis next to a long branch.
@@ -65,11 +65,11 @@ const REALM_NAMES = {
 };
 const REALMS_KEY = "sea-realms.emblems";
 const EMBLEM_SIZE = 20;
-const LAYOUT = "aquascape";
+const LAYOUT = "ocean";
 
-// The halftone behind the terminals, in the Shire or Mordor version.
+// The ocean backdrop behind the terminals, in the light (reef) or dark (abyss) version.
 function backdrop() {
-  return { image: `backgrounds/aquascape/${settings().dark ? "dark" : "light"}.png`, fit: "cover" };
+  return { image: `backgrounds/ocean/${settings().dark ? "dark" : "light"}.png`, fit: "cover" };
 }
 
 // Each space keeps the sea zone it got first; a new one takes the first zone no space has.
@@ -504,6 +504,26 @@ export default class Spaces extends View {
       .when(g.behind > 0, (el) => el.child(div().flex_none().text_color(t.ansi1).child(`\u2193${g.behind}`)));
   }
 
+  crewSummary(counts, t) {
+    if (!counts || counts.total === 0) return null;
+    if (counts.blocked > 0) {
+      return h_flex().flex_none().gap(4).items_center().text_size(10.5).text_color(t.blocked)
+        .child(div().size(5).rounded(3).bg(t.blocked).loop("opacity", { from: 0.35, to: 1.0, period: 700, easing: "ease-in-out" }))
+        .child(`${counts.blocked} needs help`);
+    }
+    if (counts.working > 0) {
+      return h_flex().flex_none().gap(4).items_center().text_size(10.5).text_color(t.accent)
+        .child(div().size(5).rounded(3).bg(t.accent).loop("opacity", { from: 0.4, to: 1.0, period: 1400, easing: "ease-in-out" }))
+        .child(`${counts.working} on patrol`);
+    }
+    if (counts.done > 0) {
+      return h_flex().flex_none().gap(4).items_center().text_size(10.5).text_color(t.done)
+        .child(div().size(5).rounded(3).bg(t.done))
+        .child(`${counts.done} returned`);
+    }
+    return div().flex_none().text_size(10.5).text_color(t.dim).child(`${counts.idle} drifting`);
+  }
+
   row({ w, i, g, tree }, t) {
     const on = w.active;
     const fromIndex = this.pressed === null ? -1 : spaces().findIndex(s => s.id === this.pressed);
@@ -511,6 +531,8 @@ export default class Spaces extends View {
     const color = colors[w.id] ?? "ansi6";
     const fill = color.startsWith("#") ? color : (MARK[color] ?? t[color]);
     const realm = realmsFor(spaces())[w.id];
+    const counts = this.crewCounts?.[w.id];
+    const crewBadge = this.crewSummary(counts, t);
     return v_flex()
       .relative()
       .id(`space-${w.id}`)
@@ -519,7 +541,7 @@ export default class Spaces extends View {
       .flex_none()
       .justify_center()
       .rounded(8)
-      .when(on, (el) => el.bg(t.selected))
+      .when(on, (el) => el.bg(t.selected).child(div().absolute().left(0).top(5).bottom(5).w(3).rounded(2).bg(t.accent)))
       .when(!on, (el) => el.hover((s) => s.bg(t.hover)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
       .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
@@ -551,18 +573,46 @@ export default class Spaces extends View {
         cx.notify();
       })
       .on_mouse_down("right", () => this.menu(w))
-      .child(
+      .when(Boolean(tree), (el) => el.child(
         h_flex()
           .gap(9)
           .items_center()
-          .when(Boolean(tree), el => el.pl(22).child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim)))
-          .when(!tree && Boolean(realm), el => el.child(
-            h_flex().size(EMBLEM_SIZE).flex_none().items_center().justify_center().tooltip(REALM_NAMES[realm] ?? realm)
-              .child(image(`mods/sea-realms/emblems/${realm}.svg`).w(EMBLEM_SIZE).h(EMBLEM_SIZE).flex_none())))
-          .when(!tree && !realm, el => el.child(h_flex().size(18).flex_none().rounded(5).bg(fill).items_center().justify_center().text_size(10.5).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
+          .pl(22)
+          .child(svg("mods/workspace-chrome/branch.svg").size(13).flex_none().text_color(t.dim))
+          .when(w.status === "blocked", el2 => el2.child(div().size(6).rounded(3).flex_none().bg(t.blocked).loop("opacity", { from: 0.35, to: 1.0, period: 700, easing: "ease-in-out" })))
+          .when(w.status === "done", el2 => el2.child(div().size(6).rounded(3).flex_none().bg(t.done)))
           .child(div().flex_initial().min_w(SIDE_MIN).truncate().text_color(t.foreground).child(w.name))
           .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
-      );
+      ))
+      .when(!tree, (el) => el.child(
+        h_flex()
+          .gap(9)
+          .items_center()
+          .when(Boolean(realm), el2 => el2.child(
+            h_flex().size(28).rounded(7).flex_none().items_center().justify_center().bg(t.canvas).border_1().border_color(on ? t.accent : t.border).tooltip(REALM_NAMES[realm] ?? realm)
+              .child(image(`mods/sea-realms/emblems/${realm}.svg`).w(EMBLEM_SIZE).h(EMBLEM_SIZE).flex_none())))
+          .when(!realm, el2 => el2.child(h_flex().size(24).flex_none().rounded(6).bg(fill).items_center().justify_center().text_size(11).font_bold().text_color("#ffffff").child([...w.name][0]?.toUpperCase() ?? "?")))
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(1)
+              .child(
+                h_flex()
+                  .gap(6)
+                  .items_center()
+                  .child(div().flex_initial().min_w(SIDE_MIN).truncate().when(on, d => d.font_semibold()).text_color(t.foreground).child(w.name))
+                  .child(g ? this.gitTail(g, tree, w.name, t) : div().flex_1()),
+              )
+              .child(
+                h_flex()
+                  .gap(6)
+                  .items_center()
+                  .child(div().flex_1().min_w(0).truncate().text_size(10.5).text_color(t.dim).child(realm ? (REALM_NAMES[realm] ?? realm) : "Ocean"))
+                  .when(Boolean(crewBadge), (rowEl) => rowEl.child(crewBadge)),
+              ),
+          ),
+      ));
   }
 
   compact({ w, i, tree }, t) {
@@ -583,8 +633,8 @@ export default class Spaces extends View {
         h_flex().size(EMBLEM_SIZE).items_center().justify_center().tooltip(REALM_NAMES[realm] ?? realm)
           .child(image(`mods/sea-realms/emblems/${realm}.svg`).w(EMBLEM_SIZE).h(EMBLEM_SIZE).flex_none())))
       .when(!realm, (el) => el.child(div().text_color(w.active ? t.foreground : t.muted).child(String(i + 1))))
-      // Beside the emblem, not on it: the cell is narrower than emblem plus glyph.
-      .child(div().absolute().right(realm ? -6 : 5).text_color(tone(t, w.status)).child(glyph(w.status))));
+      .when(w.status === "blocked" || w.status === "done", (el) => el.child(
+        div().absolute().right(1).bottom(1).size(6).rounded(3).border_1().border_color(t.chrome).bg(tone(t, w.status)))));
   }
 
   render(cx) {
@@ -593,6 +643,22 @@ export default class Spaces extends View {
     this.syncBackdrop(cx);
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
     const sp = spaces();
+    const tabToSpace = new Map();
+    for (const s of sp) for (const tab of s.tabs ?? []) tabToSpace.set(tab.id, s.id);
+    const paneToSpace = new Map();
+    for (const p of panes()) {
+      const sid = tabToSpace.get(p.tab);
+      if (sid) paneToSpace.set(p.pane, sid);
+    }
+    const crewCounts = {};
+    for (const a of agents()) {
+      const sid = paneToSpace.get(a.pane);
+      if (!sid) continue;
+      const c = crewCounts[sid] ??= { working: 0, blocked: 0, done: 0, idle: 0, total: 0 };
+      c.total += 1;
+      if (a.status in c) c[a.status] += 1;
+    }
+    this.crewCounts = crewCounts;
     const ids = new Set(sp.map(p => p.id));
     const kept = Object.fromEntries(Object.entries(shared("space.colors") ?? {}).filter(([id]) => ids.has(id)));
     let changed = Object.keys(kept).length !== Object.keys(shared("space.colors") ?? {}).length;
@@ -614,7 +680,7 @@ export default class Spaces extends View {
     return v_flex().size_full().min_h(0).bg(t.chrome).text_size(13)
       .child(h_flex().h(31).pl(16).pr(10).items_center().justify_between().text_size(11.5).text_color(t.dim)
         .when(collapsed, el => el.pl(0).pr(0).justify_center())
-        .when(!collapsed, el => el.child("Spaces"))
+        .when(!collapsed, el => el.child(sp.length ? `Sea Zones · ${sp.length}` : "Sea Zones"))
         .child(div().id("space-new").size(26).flex_none().flex().items_center().justify_center().rounded(6).hover(s => s.bg(t.hover).text_color(t.foreground))
           .on_click(() => run("space.new")).child(svg("mods/workspace-chrome/plus.svg").size(14))))
       .child(v_flex().flex_1().min_h(0).px(collapsed ? 0 : 8).pb(14).overflow_y_scrollbar().mode("always").track_scroll(this.scroll)

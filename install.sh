@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Installs the Aquascape layout into a Herdr desktop home and switches to it.
-# Anything it would replace is first moved to backups/aquascape-<time>/.
+# Installs the Ocean layout into a Herdr desktop home and switches to it.
+# Anything it would replace is first moved to backups/ocean-<time>/.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HERDR_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 # Outside mods/ and layouts/: a backed-up mod folder left in mods/ would load as a mod of its own.
-BACKUP="$HERDR_HOME/backups/aquascape-$STAMP"
-LAYOUT="aquascape"
-MODS=(sea-crew sea-toast sea-status sea-realms)
+BACKUP="$HERDR_HOME/backups/ocean-$STAMP"
+LAYOUT="ocean"
+MODS=(sea-crew sea-toast sea-status sea-realms sea-reef)
 THEMES=(reef abyss)
 
 fail() { echo "install.sh: $*" >&2; exit 1; }
@@ -22,7 +22,7 @@ keep_aside() {
   if [ -e "$HERDR_HOME/$1" ]; then
     mkdir -p "$(dirname "$BACKUP/$1")"
     mv "$HERDR_HOME/$1" "$BACKUP/$1"
-    echo "  moved the old $1 to backups/aquascape-$STAMP/"
+    echo "  moved the old $1 to backups/ocean-$STAMP/"
   fi
 }
 
@@ -79,7 +79,7 @@ if command -v herdr-app >/dev/null; then
     (cd "$HERDR_HOME" && herdr-app check "mods/$mod") || fail "mods/$mod did not load; see the message above."
   done
   herdr-app do layout.switch "{\"name\":\"$LAYOUT\"}" >/dev/null \
-    || echo "Herdr isn't running: pick Aquascape with ctrl-shift-l when it opens."
+    || echo "Herdr isn't running: pick Ocean with ctrl-shift-l when it opens."
 fi
 
 if [ "$(uname)" = "Darwin" ] && ! command -v terminal-notifier >/dev/null; then

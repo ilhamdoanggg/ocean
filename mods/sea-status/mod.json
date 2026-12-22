@@ -1,6 +1,6 @@
 {
   "place": "none",
-  "title": "Aquascape Status",
+  "title": "Ocean Status",
   "cloned_from": {
     "name": "workspace-status",
     "version": "0.1.16"
