@@ -115,12 +115,38 @@ function twoFrames(first, second, period, size) {
       .loop("opacity", { from: SWAP_LOW, to: SWAP_HIGH, period, easing: "linear" }));
 }
 
-function heroSprite(spriteBase, status, size = SPRITE_SIZE) {
-  if (status === "working") return twoFrames(`${spriteBase}-work`, `${spriteBase}-2`, WORK_PERIOD, size);
-  if (status === "idle") return twoFrames(`${spriteBase}-idle`, `${spriteBase}-idle-2`, IDLE_PERIOD, size);
-  if (status === "blocked") return twoFrames(`${spriteBase}-blocked`, spriteBase, BLOCKED_PERIOD, size);
-  if (status === "done") return twoFrames(`${spriteBase}-done`, `${spriteBase}-idle`, DONE_PERIOD, size);
-  return image(`mods/sea-crew/sprites/${spriteBase}.svg`).w(size).h(size).flex_none();
+function heroSprite(spriteBase, status, size = SPRITE_SIZE, auraColor = null) {
+  const sprite =
+    status === "working"
+      ? twoFrames(`${spriteBase}-work`, `${spriteBase}-2`, WORK_PERIOD, size)
+      : status === "idle"
+        ? twoFrames(`${spriteBase}-idle`, `${spriteBase}-idle-2`, IDLE_PERIOD, size)
+        : status === "blocked"
+          ? twoFrames(`${spriteBase}-blocked`, spriteBase, BLOCKED_PERIOD, size)
+          : status === "done"
+            ? twoFrames(`${spriteBase}-done`, `${spriteBase}-idle`, DONE_PERIOD, size)
+            : image(`mods/sea-crew/sprites/${spriteBase}.svg`).w(size).h(size).flex_none();
+
+  if (!auraColor) return sprite;
+  return div()
+    .relative()
+    .w(size)
+    .h(size)
+    .flex_none()
+    .child(
+      div()
+        .absolute()
+        .top(4)
+        .left(4)
+        .w(size - 8)
+        .h(size - 8)
+        .rounded(size)
+        .bg(`${auraColor}24`)
+        .border_1()
+        .border_color(`${auraColor}66`)
+        .loop("opacity", { from: 0.35, to: 0.9, period: 2000, easing: "ease-in-out" })
+    )
+    .child(sprite);
 }
 
 function bubble(size, period, color, low = 0.14, high = 0.78) {
@@ -290,11 +316,19 @@ function pickRandomWeather(currentId) {
   return others[Math.floor(Math.random() * others.length)];
 }
 
+const RANDOM_COLORS = ["#39cfd8", "#ff7eb6", "#ffd166", "#06d6a0", "#a78bfa", "#f78c6b", "#4cc9f0", "#f472b6"];
+const RANDOM_PREFIXES = ["Coral", "Neon", "Aqua", "Cobalt", "Pearl", "Sunset", "Abyssal", "Starlight", "Emerald", "Prism"];
+
+function pickRandom(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
 export default class SeaWave extends View {
   init(_props, cx) {
     this.backdropPending = false;
     this.tick = 0;
     this.wavePhase = 0;
+    this.creatureStyle = {};
     this.weather = WEATHERS[Math.floor(Math.random() * WEATHERS.length)];
     this.ampScale = this.weather.ampScale;
     this.baseScale = this.weather.baseScale;
@@ -306,6 +340,7 @@ export default class SeaWave extends View {
     const pool = [...AMBIENT_POOL].sort(() => Math.random() - 0.5).slice(0, 12);
     this.fishSeeds = pool.map((base, idx) => ({
       base,
+      color: pickRandom(RANDOM_COLORS),
       size: 56 + ((idx * 11) % 34), // varied depth sizes (56..89px)
       period: 700 + Math.floor(Math.random() * 600),
       speed: 0.55 + Math.random() * 0.95,
@@ -425,9 +460,18 @@ export default class SeaWave extends View {
       const hero = cast[a.address] ?? "dolphin";
       const edition = rare[a.address];
       const spriteBase = edition?.sprite ?? hero;
-      const name = edition?.name ?? `${hero[0].toUpperCase()}${hero.slice(1)}`;
+      if (!this.creatureStyle[a.address]) {
+        const baseName = `${hero[0].toUpperCase()}${hero.slice(1)}`;
+        this.creatureStyle[a.address] = {
+          color: pickRandom(RANDOM_COLORS),
+          nickname: `${pickRandom(RANDOM_PREFIXES)} ${baseName}`,
+        };
+      }
+      const styleOverride = this.creatureStyle[a.address];
+      const name = edition?.name ?? styleOverride.nickname;
+      const customColor = styleOverride.color;
       const isFocused = a.pane === activePaneId;
-      const statusColor = a.status === "blocked" ? t.blocked : a.status === "done" ? t.done : a.status === "working" ? t.accent : t.dim;
+      const statusColor = a.status === "blocked" ? t.blocked : a.status === "done" ? t.done : a.status === "working" ? customColor : t.dim;
       const mood = a.status === "blocked" ? "Needs help" : a.status === "done" ? "Returned" : a.status === "working" ? "On patrol" : "Drifting";
       const bobOffset = a.status === "working"
         ? Math.round((Math.sin(phase + idx * 1.1) + 1) * 6)
@@ -494,7 +538,7 @@ export default class SeaWave extends View {
         .when(a.status === "done", (el) =>
           el.child(div().size(7).rounded(4).bg(t.done))
         )
-        .child(heroSprite(spriteBase, a.status, SPRITE_SIZE))
+        .child(heroSprite(spriteBase, a.status, SPRITE_SIZE, customColor))
         .child(
           h_flex()
             .gap(4)
@@ -504,15 +548,15 @@ export default class SeaWave extends View {
                 ? beacon(statusColor, a.status === "blocked" ? 700 : 1500)
                 : div().size(5).rounded(3).bg(statusColor)
             )
-            .child(div().text_size(12).text_color(isFocused ? t.foreground : t.muted).child(name))
+            .child(div().text_size(12).text_color(customColor).child(name))
         );
     });
 
     const fishList = dark
       ? [
         ...this.fishSeeds,
-        { base: "angler", size: 74, period: 1150, speed: 0.7, phaseX: 1.2, phaseY: 2.4, ampX: 10, ampY: 10 },
-        { base: "angler-rare", size: 62, period: 1050, speed: 0.85, phaseX: 3.1, phaseY: 0.9, ampX: 12, ampY: 12 },
+        { base: "angler", color: "#39cfd8", size: 74, period: 1150, speed: 0.7, phaseX: 1.2, phaseY: 2.4, ampX: 10, ampY: 10 },
+        { base: "angler-rare", color: "#ffd166", size: 62, period: 1050, speed: 0.85, phaseX: 3.1, phaseY: 0.9, ampX: 12, ampY: 12 },
       ]
       : this.fishSeeds;
 
@@ -532,11 +576,11 @@ export default class SeaWave extends View {
           .child(
             div()
               .text_size(10)
-              .text_color(t.dim)
+              .text_color(f.color ?? t.dim)
               .loop("opacity", { from: 0.2, to: 0.85, period: IDLE_PERIOD, easing: "ease-in-out" })
               .child("z z")
           )
-          .child(heroSprite(f.base, "idle", f.size ?? AMBIENT_SIZE));
+          .child(heroSprite(f.base, "idle", f.size ?? AMBIENT_SIZE, f.color));
       });
 
     const ambientFish = fishList.map((f) => {
@@ -548,7 +592,7 @@ export default class SeaWave extends View {
         .pt(y)
         .pl(x)
         .pr(Number((f.ampX * 2 - x).toFixed(1)))
-        .child(twoFrames(`${f.base}-work`, `${f.base}-2`, f.period, f.size ?? AMBIENT_SIZE));
+        .child(heroSprite(f.base, "working", f.size ?? AMBIENT_SIZE, f.color));
     });
 
     const tickerItems = list.length
@@ -678,7 +722,7 @@ export default class SeaWave extends View {
                       .border_color(t.border)
                       .text_size(12)
                       .text_color(t.foreground)
-                    // .child("No active agents — start one in a terminal below")
+                      .child("No active agents — start one in a terminal below")
                   )
               )
           )
