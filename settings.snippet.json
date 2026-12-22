@@ -1,0 +1,7 @@
+{
+  "sounds": {
+    "enabled": true,
+    "done": "mods/sea-crew/sounds/done-alert.mp3",
+    "blocked": "mods/sea-crew/sounds/needs-you.mp3"
+  }
+}

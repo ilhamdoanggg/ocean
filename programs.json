@@ -1,0 +1,11 @@
+{
+  "programs": {
+    "claude": {
+      "icon": "mods/sea-crew/program-icons/claude.svg"
+    },
+    "shell": {
+      "icon": "mods/sea-crew/program-icons/shell.svg",
+      "tint": false
+    }
+  }
+}
