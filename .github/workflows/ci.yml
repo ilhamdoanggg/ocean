@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate JSON files
+        run: |
+          python3 - <<'PY'
+          import glob, json, sys
+
+          patterns = [
+              "layouts/*.json",
+              "themes/*.json",
+              "mods/*/mod.json",
+              "settings.snippet.json",
+              "programs.json",
+              "keys.json",
+          ]
+          files = sorted(f for p in patterns for f in glob.glob(p))
+          for f in files:
+              with open(f, "r", encoding="utf-8") as fh:
+                  json.load(fh)
+              print(f"OK: {f}")
+          PY
+
+      - name: Validate installer syntax
+        run: bash -n install.sh
+
+      - name: Validate demo script syntax
+        run: node --check tools/demo-sea.mjs
