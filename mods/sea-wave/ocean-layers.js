@@ -1,7 +1,9 @@
 // Animated ocean scene primitives: sprites, waves, bubbles, light rays, kelp, and marquee.
 
-import { div, image } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
+import { div, image, PathBuilder } from "gpui-kit";
+
+const paint = (path, bg) => globalThis.window.paint_path(path, bg);
 
 const SWAP_LOW = -6;
 const SWAP_HIGH = 7;
@@ -11,47 +13,48 @@ const BLOCKED_PERIOD = 480;
 const DONE_PERIOD = 1400;
 export const SPRITE_SIZE = 108;
 export const AMBIENT_SIZE = 84;
-const WAVE_SEGMENTS = 72;
 
-export function twoFrames(first, second, period, size) {
+export function twoFrames(first, second, period, size, dir = "l") {
+  const dirPath = dir === "r" ? "mods/sea-crew/sprites-r" : "mods/sea-crew/sprites";
   return div().relative().w(size).h(size).flex_none()
-    .child(image(`mods/sea-crew/sprites/${first}.svg`).w(size).h(size)
+    .child(image(`${dirPath}/${first}.svg`).w(size).h(size)
       .loop("opacity", { from: SWAP_HIGH, to: SWAP_LOW, period, easing: "linear" }))
-    .child(image(`mods/sea-crew/sprites/${second}.svg`).absolute().top(0).left(0).w(size).h(size)
+    .child(image(`${dirPath}/${second}.svg`).absolute().top(0).left(0).w(size).h(size)
       .loop("opacity", { from: SWAP_LOW, to: SWAP_HIGH, period, easing: "linear" }));
 }
 
-export function heroSprite(spriteBase, status, size = SPRITE_SIZE, auraColor = null) {
-  const sprite =
-    status === "working"
-      ? twoFrames(`${spriteBase}-work`, `${spriteBase}-2`, WORK_PERIOD, size)
+export function heroSprite(spriteBase, status, size = SPRITE_SIZE, auraColor = null, animate = true, dir = "l") {
+  const dirPath = dir === "r" ? "mods/sea-crew/sprites-r" : "mods/sea-crew/sprites";
+  const stillPose = status === "blocked" || status === "done" ? `${spriteBase}-${status}` : status === "idle" ? `${spriteBase}-idle` : spriteBase;
+  const sprite = !animate
+    ? image(`${dirPath}/${stillPose}.svg`).w(size).h(size).flex_none()
+    : status === "working"
+      ? twoFrames(`${spriteBase}-work`, `${spriteBase}-2`, WORK_PERIOD, size, dir)
       : status === "idle"
-        ? twoFrames(`${spriteBase}-idle`, `${spriteBase}-idle-2`, IDLE_PERIOD, size)
+        ? twoFrames(`${spriteBase}-idle`, `${spriteBase}-idle-2`, IDLE_PERIOD, size, dir)
         : status === "blocked"
-          ? twoFrames(`${spriteBase}-blocked`, spriteBase, BLOCKED_PERIOD, size)
+          ? twoFrames(`${spriteBase}-blocked`, spriteBase, BLOCKED_PERIOD, size, dir)
           : status === "done"
-            ? twoFrames(`${spriteBase}-done`, `${spriteBase}-idle`, DONE_PERIOD, size)
-            : image(`mods/sea-crew/sprites/${spriteBase}.svg`).w(size).h(size).flex_none();
+            ? twoFrames(`${spriteBase}-done`, `${spriteBase}-idle`, DONE_PERIOD, size, dir)
+            : image(`${dirPath}/${spriteBase}.svg`).w(size).h(size).flex_none();
 
   if (!auraColor) return sprite;
+  const ring = div()
+    .absolute()
+    .top(4)
+    .left(4)
+    .w(size - 8)
+    .h(size - 8)
+    .rounded(size)
+    .bg(`${auraColor}24`)
+    .border_1()
+    .border_color(`${auraColor}66`);
   return div()
     .relative()
     .w(size)
     .h(size)
     .flex_none()
-    .child(
-      div()
-        .absolute()
-        .top(4)
-        .left(4)
-        .w(size - 8)
-        .h(size - 8)
-        .rounded(size)
-        .bg(`${auraColor}24`)
-        .border_1()
-        .border_color(`${auraColor}66`)
-        .loop("opacity", { from: 0.35, to: 0.9, period: 2000, easing: "ease-in-out" })
-    )
+    .child(animate ? ring.loop("opacity", { from: 0.35, to: 0.9, period: 2000, easing: "ease-in-out" }) : ring)
     .child(sprite);
 }
 
@@ -149,7 +152,63 @@ export function marqueeWindow(text, tick, width = 74) {
   return doubled.slice(offset, offset + width);
 }
 
-export function roamingFishLayer(fishList, phase, mode, dimColor) {
+const SQUAD_CREATURES = ["seahorse", "clownfish", "tang", "pufferfish", "jellyfish"];
+
+export function timeOfDayLayer(motion) {
+  const now = new Date();
+  const mins = now.getHours() * 60 + now.getMinutes();
+  // dawn: 05:30-08:00, day: 08:00-17:30, dusk: 17:30-20:00, night: 20:00-05:30
+  const period =
+    mins >= 330 && mins < 480 ? "dawn"
+      : mins >= 480 && mins < 1050 ? "day"
+        : mins >= 1050 && mins < 1200 ? "dusk"
+          : "night";
+
+  if (period === "day") return null;
+  const tint = period === "dawn" ? "#f3c98b1e" : period === "dusk" ? "#e88c6622" : "#07161e3a";
+  const layer = div().absolute().top(0).left(0).size_full().bg(tint);
+  if (period !== "night") return layer;
+
+  const stars = [
+    { left: 11, top: 8 },
+    { left: 26, top: 14 },
+    { left: 43, top: 6 },
+    { left: 59, top: 12 },
+    { left: 77, top: 9 },
+    { left: 90, top: 15 },
+  ];
+  return layer.children(
+    stars.map((s, i) => {
+      const star = div().absolute().left(`${s.left}%`).top(s.top).size(2).rounded(2).bg("#e6f8ff");
+      return motion === "full"
+        ? star.loop("opacity", { from: 0.15, to: 0.85, period: 1900 + i * 350, easing: "ease-in-out" })
+        : star;
+    })
+  );
+}
+
+export function squadStrip(children, t, animate = true) {
+  if (!children?.length) return null;
+  return h_flex()
+    .gap(4)
+    .items_center()
+    .children(
+      children.slice(0, 5).map((k, i) => {
+        const creature = SQUAD_CREATURES[i % SQUAD_CREATURES.length];
+        const status = k.status === "error" ? "blocked" : k.status === "done" ? "idle" : (k.status ?? "idle");
+        const dotColor = status === "blocked" ? t.blocked : status === "working" ? t.accent : t.dim;
+        return h_flex()
+          .gap(2)
+          .items_center()
+          .tooltip(`${k.name || k.program?.name || "Sub-agent"} · ${status}`)
+          .child(heroSprite(creature, status, 28, null, animate))
+          .child(div().size(4).rounded(2).bg(dotColor));
+      })
+    );
+}
+
+export function roamingFishLayer(fishList, phase, mode, dimColor, motion = "full") {
+  const animate = motion !== "still";
   return div()
     .absolute()
     .top(0)
@@ -159,12 +218,17 @@ export function roamingFishLayer(fishList, phase, mode, dimColor) {
       fishList.map((f, idx) => {
         const homeX = f.homeX ?? ((idx * 17 + 8) % 80);
         const homeY = f.homeY ?? (18 + ((idx * 23) % 52));
-        const roamX = f.roamX ?? 26;
-        // Smooth back-and-forth horizontal swim (can cross off-screen edges and return)
-        const leftPct = Number((homeX + Math.sin(phase * 0.12 * f.speed + f.phaseX) * roamX).toFixed(1));
-        const topPct = Number((homeY + Math.cos(phase * 0.22 * f.speed + f.phaseY) * 10).toFixed(1));
-        const sprite = heroSprite(f.base, mode, f.size ?? AMBIENT_SIZE, f.color);
+        const dir = f.dir ?? (idx % 2 === 0 ? "r" : "l");
+        const span = 124; // -12% to +112%, matching sprite facing direction
+        const step = dir === "r" ? phase * 1.45 * f.speed : -phase * 1.45 * f.speed;
+        const raw = (homeX + 12 + step) % span;
+        const leftPct = animate ? Number((((raw + span) % span) - 12).toFixed(1)) : homeX;
+        const topPct = animate
+          ? Number((homeY + Math.cos(phase * 0.22 * f.speed + f.phaseY) * 10).toFixed(1))
+          : homeY;
+        const sprite = heroSprite(f.base, mode, f.size ?? AMBIENT_SIZE, f.color, animate, dir);
 
+        const zzz = div().text_size(10).text_color(f.color ?? dimColor).child("z z");
         const node = v_flex()
           .absolute()
           .left(`${leftPct}%`)
@@ -172,18 +236,11 @@ export function roamingFishLayer(fishList, phase, mode, dimColor) {
           .items_center()
           .gap(2)
           .when(mode === "idle", (el) =>
-            el.child(
-              div()
-                .text_size(10)
-                .text_color(f.color ?? dimColor)
-                .loop("opacity", { from: 0.2, to: 0.85, period: IDLE_PERIOD, easing: "ease-in-out" })
-                .child("z z")
-            )
+            el.child(motion === "full" ? zzz.loop("opacity", { from: 0.2, to: 0.85, period: IDLE_PERIOD, easing: "ease-in-out" }) : zzz)
           )
           .child(sprite);
 
-        // Half the roaming fish also gently fade in and out (appear & leave)
-        return f.fadePeriod
+        return motion === "full" && f.fadePeriod
           ? node.loop("opacity", { from: 0.0, to: 1.0, period: f.fadePeriod, easing: "ease-in-out" })
           : node;
       })
@@ -191,16 +248,27 @@ export function roamingFishLayer(fishList, phase, mode, dimColor) {
 }
 
 export function waveStrip(phase, crestColor, foamColor, baseHeight = 8, amp = 8, freq = 0.2) {
-  const segments = [];
-  for (let i = 0; i < WAVE_SEGMENTS; i++) {
-    const h = Number((baseHeight + (Math.sin(phase + i * freq) + 1) * amp).toFixed(1));
-    segments.push(
-      v_flex()
-        .flex_1()
-        .justify_start()
-        .child(div().h(h).bg(crestColor))
-        .child(div().h(2).rounded_b(2).bg(foamColor))
-    );
+  const N = 48;
+  const cycles = freq * 12;
+  const fillPath = PathBuilder.fill().move_to("0%", "0%").line_to("100%", "0%");
+  const foamPath = PathBuilder.stroke(2);
+
+  for (let i = N; i >= 0; i--) {
+    const pct = `${((i / N) * 100).toFixed(2)}%`;
+    const y = Number((baseHeight + (Math.sin(phase + (i / N) * Math.PI * 2 * cycles) + 1) * amp).toFixed(1));
+    fillPath.line_to(pct, y);
   }
-  return h_flex().w_full().items_start().children(segments);
+  for (let i = 0; i <= N; i++) {
+    const pct = `${((i / N) * 100).toFixed(2)}%`;
+    const y = Number((baseHeight + (Math.sin(phase + (i / N) * Math.PI * 2 * cycles) + 1) * amp).toFixed(1));
+    if (i === 0) foamPath.move_to(pct, y);
+    else foamPath.line_to(pct, y);
+  }
+
+  return div()
+    .w_full()
+    .h(Math.max(4, Math.ceil(baseHeight + amp * 2 + 4)))
+    .relative()
+    .child(paint(fillPath.close().build(), crestColor).absolute().top(0).left(0).size_full())
+    .child(paint(foamPath.build(), foamColor).absolute().top(0).left(0).size_full());
 }

@@ -2,9 +2,9 @@
 // scrolling marquee ticker, and animated sea-crew agents.
 // Click any creature to focus its terminal below.
 
+import { h_flex, v_flex } from "gpui-base";
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex } from "gpui-base";
-import { agents, spaces, terminals, panes, focused, settings, theme, shared, run, window, layout, checking } from "herdr";
+import { agents, checking, focused, layout, layoutOptions, panes, run, settings, shared, spaces, terminals, theme, window } from "herdr";
 import {
   AMBIENT_POOL,
   RANDOM_COLORS,
@@ -17,7 +17,6 @@ import {
   summaryText,
 } from "./casting.js";
 import {
-  AMBIENT_SIZE,
   IDLE_PERIOD,
   SPRITE_SIZE,
   beacon,
@@ -27,7 +26,9 @@ import {
   marqueeWindow,
   risingBubbleLayer,
   roamingFishLayer,
-  waveStrip,
+  squadStrip,
+  timeOfDayLayer,
+  waveStrip
 } from "./ocean-layers.js";
 import { WEATHERS, WEATHER_POLL_MS, fetchOpenMeteoWeather } from "./weather.js";
 
@@ -50,7 +51,7 @@ export default class SeaWave extends View {
     const pool = [...AMBIENT_POOL].sort(() => Math.random() - 0.5).slice(0, 12);
     this.fishSeeds = pool.map((base, idx) => ({
       base,
-      color: pickRandom(RANDOM_COLORS),
+      dir: idx % 2 === 0 ? "r" : "l",
       size: 56 + ((idx * 11) % 34),
       period: 700 + Math.floor(Math.random() * 600),
       speed: 0.55 + Math.random() * 0.95,
@@ -68,6 +69,7 @@ export default class SeaWave extends View {
     this.refreshWeather(cx);
     cx.timer.every(WEATHER_POLL_MS, (cx) => this.refreshWeather(cx));
     cx.timer.every(ANIM_PERIOD, (cx) => {
+      if ((layoutOptions()?.motion ?? "full") === "still") return;
       this.tick = (this.tick + 1) % 100000;
       this.ampScale += (this.weather.ampScale - this.ampScale) * 0.025;
       this.baseScale += (this.weather.baseScale - this.baseScale) * 0.025;
@@ -128,7 +130,9 @@ export default class SeaWave extends View {
     const foam = dark ? "#5be0ea88" : "#ffffffaa";
     const rayColor = dark ? "#5be0ea22" : "#ffffff44";
     const kelpColor = dark ? "#1a686466" : "#2fa89c44";
-    const stormFlash = this.weather.id === "storm" && (this.tick % 97 === 0 || this.tick % 97 === 2);
+    const motion = layoutOptions()?.motion ?? "full";
+    const animate = motion !== "still";
+    const stormFlash = motion === "full" && this.weather.id === "storm" && (this.tick % 97 === 0 || this.tick % 97 === 2);
     const glass = dark ? "#091d26aa" : "#eefafcbb";
 
     const phase = this.wavePhase;
@@ -200,9 +204,6 @@ export default class SeaWave extends View {
         : a.status === "idle"
           ? Math.round((Math.sin(phase * 0.5 + idx) + 1) * 3) + 6
           : 0;
-      const swayOffset = a.status === "idle" || a.status === "done"
-        ? Math.round((Math.sin(phase * 0.14 + idx * 1.7) + 1) * 14)
-        : 0;
 
       return v_flex()
         .id(`wave-agent-${a.pane}`)
@@ -210,8 +211,6 @@ export default class SeaWave extends View {
         .items_center()
         .gap(4)
         .pt(bobOffset)
-        .ml(swayOffset)
-        .mr(a.status === "idle" || a.status === "done" ? 28 - swayOffset : 0)
         .px(10)
         .py(6)
         .rounded(12)
@@ -265,43 +264,45 @@ export default class SeaWave extends View {
         .when(a.status === "done", (el) =>
           el.child(div().size(7).rounded(4).bg(t.done))
         )
-        .child(heroSprite(spriteBase, a.status, SPRITE_SIZE, customColor))
+        .child(heroSprite(spriteBase, a.status, SPRITE_SIZE, customColor, animate))
         .child(
           h_flex()
             .gap(4)
             .items_center()
             .child(
-              a.status === "working" || a.status === "blocked"
+              animate && (a.status === "working" || a.status === "blocked")
                 ? beacon(statusColor, a.status === "blocked" ? 700 : 1500)
                 : div().size(5).rounded(3).bg(statusColor)
             )
             .child(div().text_size(12).text_color(customColor).child(name))
-        );
+        )
+        .when((a.children ?? []).length > 0, (el) => el.child(squadStrip(a.children, t, animate)));
     });
 
     const fishList = dark
       ? [
-          ...this.fishSeeds,
-          { base: "angler", color: "#39cfd8", size: 74, period: 1150, speed: 0.7, homeX: 18, homeY: 38, roamX: 35, fadePeriod: 7200, phaseX: 1.2, phaseY: 2.4, ampX: 10, ampY: 10 },
-          { base: "angler-rare", color: "#ffd166", size: 62, period: 1050, speed: 0.85, homeX: 68, homeY: 24, roamX: 45, fadePeriod: 0, phaseX: 3.1, phaseY: 0.9, ampX: 12, ampY: 12 },
-        ]
+        ...this.fishSeeds,
+        { base: "angler", dir: "r", size: 74, period: 1150, speed: 0.7, homeX: 18, homeY: 38, roamX: 35, fadePeriod: 7200, phaseX: 1.2, phaseY: 2.4, ampX: 10, ampY: 10 },
+        { base: "angler-rare", dir: "l", size: 62, period: 1050, speed: 0.85, homeX: 68, homeY: 24, roamX: 45, fadePeriod: 0, phaseX: 3.1, phaseY: 0.9, ampX: 12, ampY: 12 },
+      ]
       : this.fishSeeds;
 
     const activeHeroes = new Set(list.map((a) => cast[a.address]).filter(Boolean));
     const sleepingFish = fishList.filter((f) => !activeHeroes.has(f.base.replace(/-rare$|-sax$/, "")));
     const roamingLayer = list.length > 0
-      ? roamingFishLayer(sleepingFish, phase, "idle", t.dim)
-      : roamingFishLayer(fishList, phase, "working", t.dim);
+      ? roamingFishLayer(sleepingFish, phase, "idle", t.dim, motion)
+      : roamingFishLayer(fishList, phase, "working", t.dim, motion);
 
     const tickerItems = list.length
       ? list.map((a) => {
-          const hero = cast[a.address] ?? "dolphin";
-          const name = rare[a.address]?.name ?? `${hero[0].toUpperCase()}${hero.slice(1)}`;
-          const mood = a.status === "blocked" ? "NEEDS HELP" : a.status === "done" ? "Returned" : a.status === "working" ? "On patrol" : "Drifting";
-          return `${name}: ${mood} (${agentLabel(a, allPanes)})`;
-        }).join("  •  ")
+        const hero = cast[a.address] ?? "dolphin";
+        const name = rare[a.address]?.name ?? `${hero[0].toUpperCase()}${hero.slice(1)}`;
+        const mood = a.status === "blocked" ? "NEEDS HELP" : a.status === "done" ? "Returned" : a.status === "working" ? "On patrol" : "Drifting";
+        return `${name}: ${mood} (${agentLabel(a, allPanes)})`;
+      }).join("  •  ")
       : `${REALM_NAMES[activeRealm] ?? "Coral Reef"} — The tide is gentle, start an agent below to ride the waves`;
 
+    const todLayer = timeOfDayLayer(motion);
     return v_flex()
       .id("sea-wave")
       .size_full()
@@ -379,8 +380,9 @@ export default class SeaWave extends View {
           .flex_1()
           .relative()
           .justify_between()
-          .child(lightRaysLayer(phase, rayColor))
-          .child(risingBubbleLayer(this.tick, phase, glow, shimmer))
+          .when(Boolean(todLayer), (el) => el.child(todLayer))
+          .when(motion === "full", (el) => el.child(lightRaysLayer(phase, rayColor)))
+          .when(animate, (el) => el.child(risingBubbleLayer(this.tick, phase, glow, shimmer)))
           .child(kelpLayer(phase, kelpColor))
           .child(roamingLayer)
           .when(stormFlash, (el) => el.child(div().absolute().top(0).left(0).size_full().bg("#ffffff33")))

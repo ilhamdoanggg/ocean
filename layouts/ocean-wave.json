@@ -143,6 +143,17 @@
       "label": "Model usage",
       "description": "Show Claude, Codex and Gemini limits in the status bar.",
       "default": true
+    },
+    "motion": {
+      "kind": "choice",
+      "label": "Motion",
+      "description": "Full: waves, roaming fish, bubbles, and flashes. Calm: gentle waves only. Still: nothing moves.",
+      "default": "full",
+      "choices": [
+        { "value": "full", "label": "Full" },
+        { "value": "calm", "label": "Calm" },
+        { "value": "still", "label": "Still" }
+      ]
     }
   },
   "theme": {
