@@ -1,0 +1,7 @@
+{
+  "global": {
+    "ctrl-b": {
+      "command": "sea-prefix.open"
+    }
+  }
+}

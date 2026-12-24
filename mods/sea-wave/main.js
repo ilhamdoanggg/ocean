@@ -20,10 +20,13 @@ import {
   IDLE_PERIOD,
   SPRITE_SIZE,
   beacon,
+  coralReefLayer,
+  foodPelletsLayer,
   heroSprite,
   kelpLayer,
   lightRaysLayer,
   marqueeWindow,
+  oceanCurrentsLayer,
   risingBubbleLayer,
   roamingFishLayer,
   squadStrip,
@@ -34,6 +37,7 @@ import { WEATHERS, WEATHER_POLL_MS, fetchOpenMeteoWeather } from "./weather.js";
 
 const LAYOUT = "ocean-wave";
 const ANIM_PERIOD = 33;
+const FEEDS_KEY = "sea-wave.feeds";
 
 export default class SeaWave extends View {
   init(_props, cx) {
@@ -41,6 +45,12 @@ export default class SeaWave extends View {
     this.tick = 0;
     this.wavePhase = 0;
     this.creatureStyle = {};
+    this.pellets = [];
+    this.lastFed = null;
+    this.W = 1200;
+    this.H = 224;
+    try { this.fishFeeds = JSON.parse(localStorage.getItem(FEEDS_KEY) ?? "{}"); } catch { this.fishFeeds = {}; }
+    if (!this.fishFeeds || typeof this.fishFeeds !== "object" || Array.isArray(this.fishFeeds)) this.fishFeeds = {};
     this.weather = WEATHERS[1]; // start with gentle breeze until Open-Meteo responds
     this.weatherInfo = null;
     this.ampScale = this.weather.ampScale;
@@ -64,6 +74,10 @@ export default class SeaWave extends View {
       ampX: 6 + Math.random() * 14,
       ampY: 6 + Math.random() * 16,
     }));
+    this.fishState = {};
+    for (const f of this.fishSeeds) {
+      this.fishState[f.base] = { xPct: f.homeX, yPct: f.homeY, dir: f.dir };
+    }
 
     if (checking()) return;
     this.refreshWeather(cx);
@@ -75,6 +89,7 @@ export default class SeaWave extends View {
       this.baseScale += (this.weather.baseScale - this.baseScale) * 0.025;
       this.speedScale += (this.weather.speedScale - this.speedScale) * 0.025;
       this.wavePhase += 0.032 * this.speedScale;
+      this.stepFishAndFood();
       cx.notify();
     });
   }
@@ -91,6 +106,106 @@ export default class SeaWave extends View {
         console.warn(`sea-wave: Open-Meteo fetch failed: ${e?.message ?? e}`);
       }
     });
+  }
+
+  stepFishAndFood() {
+    // Sink uneaten pellets gently and prune expired/eaten ones.
+    for (const p of this.pellets) {
+      if (!p.eaten) p.topPct = Math.min(84, p.topPct + 0.28);
+    }
+    this.pellets = this.pellets.filter((p) => !p.eaten && Math.abs(this.tick - p.bornAt) < 420);
+    const activePellets = this.pellets;
+
+    const allFish = settings().dark
+      ? [
+          ...this.fishSeeds,
+          { base: "angler", dir: "r", speed: 0.7, homeX: 18, homeY: 38, phaseY: 2.4 },
+          { base: "angler-rare", dir: "l", speed: 0.85, homeX: 68, homeY: 24, phaseY: 0.9 },
+        ]
+      : this.fishSeeds;
+
+    for (const f of allFish) {
+      if (!this.fishState[f.base]) {
+        this.fishState[f.base] = { xPct: f.homeX, yPct: f.homeY, dir: f.dir };
+      }
+      const st = this.fishState[f.base];
+
+      if (activePellets.length > 0) {
+        // Find nearest uneaten pellet and swim toward it.
+        let nearest = null;
+        let bestDist = Infinity;
+        for (const p of activePellets) {
+          if (p.eaten) continue;
+          const dx = p.leftPct - st.xPct;
+          const dy = p.topPct - st.yPct;
+          const d = dx * dx + dy * dy;
+          if (d < bestDist) {
+            bestDist = d;
+            nearest = p;
+          }
+        }
+        if (nearest) {
+          const dx = nearest.leftPct - st.xPct;
+          const dy = nearest.topPct - st.yPct;
+          st.dir = dx >= 0 ? "r" : "l";
+          const chaseSpeedX = 0.42 * (0.7 + f.speed * 0.4);
+          const chaseSpeedY = 0.55;
+          if (Math.abs(dx) > 0.3) st.xPct += Math.sign(dx) * Math.min(Math.abs(dx), chaseSpeedX);
+          if (Math.abs(dy) > 0.3) st.yPct += Math.sign(dy) * Math.min(Math.abs(dy), chaseSpeedY);
+
+          if (Math.abs(dx) < 4.5 && Math.abs(dy) < 10) {
+            nearest.eaten = true;
+            this.feedFish(f.base);
+          }
+          continue;
+        }
+      }
+
+      // Default forward cruise (never backwards).
+      const step = (st.dir === "r" ? 1 : -1) * 0.055 * f.speed;
+      st.xPct += step;
+      if (st.xPct > 112) st.xPct = -12;
+      if (st.xPct < -12) st.xPct = 112;
+      st.yPct = f.homeY + Math.cos(this.wavePhase * 0.22 * f.speed + f.phaseY) * 8;
+    }
+  }
+
+  dropFoodAt(e) {
+    const px = e?.position?.x;
+    const py = e?.position?.y;
+    const baseLeft = typeof px === "number" && this.W > 0
+      ? Math.max(5, Math.min(93, (px / this.W) * 100))
+      : 15 + Math.random() * 70;
+    const baseTop = typeof py === "number" && this.H > 0
+      ? Math.max(10, Math.min(76, ((py - 40) / this.H) * 100))
+      : 14 + Math.random() * 25;
+
+    const drop = [0, 1, 2].map((i) => ({
+      leftPct: Math.max(4, Math.min(94, baseLeft + (i - 1) * 3.5 + (Math.random() - 0.5) * 2)),
+      topPct: Math.max(8, baseTop - i * 2),
+      bornAt: this.tick,
+      eaten: false,
+    }));
+    this.pellets = [...this.pellets, ...drop].slice(-24);
+  }
+
+  feedFish(base) {
+    const next = Math.min(10, (this.fishFeeds[base] ?? 0) + 1);
+    this.fishFeeds = { ...this.fishFeeds, [base]: next };
+    this.lastFed = { base, at: this.tick };
+    if (!checking()) {
+      try { localStorage.setItem(FEEDS_KEY, JSON.stringify(this.fishFeeds)); } catch {}
+    }
+  }
+
+  feedAll() {
+    const burst = Array.from({ length: 8 }, (_, i) => ({
+      leftPct: 10 + i * 11 + Math.floor(Math.random() * 5),
+      topPct: 8 + (i % 3) * 4,
+      bornAt: this.tick,
+      eaten: false,
+    }));
+    this.pellets = [...this.pellets, ...burst].slice(-24);
   }
 
   cycleWeather() {
@@ -128,8 +243,9 @@ export default class SeaWave extends View {
     const waveMid = dark ? "#12495ca0" : "#56c2cca0";
     const waveFront = dark ? "#145368c0" : "#3eb4bfc0";
     const foam = dark ? "#5be0ea88" : "#ffffffaa";
-    const rayColor = dark ? "#5be0ea22" : "#ffffff44";
-    const kelpColor = dark ? "#1a686466" : "#2fa89c44";
+    const rayColor = dark ? "#5be0ea1a" : "#ffffff2c";
+    const kelpColor = dark ? "#144a5a55" : "#8ac4cc55";
+    const currentColor = dark ? "#7fe7f222" : "#ffffff44";
     const motion = layoutOptions()?.motion ?? "full";
     const animate = motion !== "still";
     const stormFlash = motion === "full" && this.weather.id === "storm" && (this.tick % 97 === 0 || this.tick % 97 === 2);
@@ -289,9 +405,15 @@ export default class SeaWave extends View {
 
     const activeHeroes = new Set(list.map((a) => cast[a.address]).filter(Boolean));
     const sleepingFish = fishList.filter((f) => !activeHeroes.has(f.base.replace(/-rare$|-sax$/, "")));
+    const feedOpts = {
+      feeds: this.fishFeeds,
+      lastFed: this.lastFed,
+      tick: this.tick,
+    };
     const roamingLayer = list.length > 0
-      ? roamingFishLayer(sleepingFish, phase, "idle", t.dim, motion)
-      : roamingFishLayer(fishList, phase, "working", t.dim, motion);
+      ? roamingFishLayer(sleepingFish, this.fishState, "idle", t.dim, motion, feedOpts)
+      : roamingFishLayer(fishList, this.fishState, "working", t.dim, motion, feedOpts);
+    const pelletsLayer = foodPelletsLayer(this.pellets);
 
     const tickerItems = list.length
       ? list.map((a) => {
@@ -339,6 +461,28 @@ export default class SeaWave extends View {
           .child(div().flex_1())
           .child(
             h_flex()
+              .id("wave-feed-pill")
+              .flex_none()
+              .gap(5)
+              .px(8)
+              .py(3)
+              .rounded(7)
+              .items_center()
+              .cursor_pointer()
+              .bg(glass)
+              .border_1()
+              .border_color(t.border)
+              .hover((el) => el.bg(t.hover))
+              .tooltip("Drop fish food into the water so fish chase and eat it")
+              .on_click((_e, cx) => {
+                this.feedAll();
+                cx.notify();
+              })
+              .child(div().size(6).rounded(6).bg("#ffd166"))
+              .child(div().text_size(11).text_color(t.foreground).child("Feed"))
+          )
+          .child(
+            h_flex()
               .id("wave-weather-pill")
               .flex_none()
               .gap(5)
@@ -374,17 +518,29 @@ export default class SeaWave extends View {
           )
           .child(div().text_size(12).text_color(t.foreground).child(summaryText(list)))
       )
-      // Main ocean wave scene
+      // Main ocean wave scene (click anywhere in the water to drop food)
       .child(
         v_flex()
+          .id("wave-water-scene")
           .flex_1()
           .relative()
           .justify_between()
+          .cursor_pointer()
+          .on_size_change((size) => {
+            if (size?.width > 0) this.W = size.width;
+            if (size?.height > 0) this.H = size.height;
+          })
+          .on_click((e, cx) => {
+            this.dropFoodAt(e);
+            cx.notify();
+          })
           .when(Boolean(todLayer), (el) => el.child(todLayer))
           .when(motion === "full", (el) => el.child(lightRaysLayer(phase, rayColor)))
+          .when(motion === "full", (el) => el.child(oceanCurrentsLayer(this.tick, this.speedScale, currentColor, animate)))
           .when(animate, (el) => el.child(risingBubbleLayer(this.tick, phase, glow, shimmer)))
+          .child(coralReefLayer(phase, dark, animate))
           .child(kelpLayer(phase, kelpColor))
-          .child(roamingLayer)
+          .when(Boolean(pelletsLayer), (el) => el.child(pelletsLayer))
           .when(stormFlash, (el) => el.child(div().absolute().top(0).left(0).size_full().bg("#ffffff33")))
           .when(ampScale >= 0.03 || baseScale >= 0.03, (el) =>
             el.child(
@@ -398,28 +554,42 @@ export default class SeaWave extends View {
                 .child(div().absolute().top(0).left(0).w_full().child(waveStrip(phase * 1.3, waveFront, foam, 3 * baseScale, 5 * ampScale, 0.24)))
             )
           )
-          .child(
-            h_flex()
-              .flex_1()
-              .px(20)
-              .gap(16)
-              .items_center()
-              .justify_center()
-              .when(list.length > 0, (el) => el.children(creatureCards))
-              .when(list.length === 0, (el) =>
-                el.child(
-                  div()
-                    .px(12)
-                    .py(6)
-                    .rounded(8)
-                    .bg(glass)
-                    .border_1()
-                    .border_color(t.border)
-                    .text_size(12)
-                    .text_color(t.foreground)
-                    .child("No active agents — start one in a terminal below")
-                )
+          .when(list.length > 0, (el) =>
+            el
+              .child(roamingLayer)
+              .child(
+                h_flex()
+                  .flex_1()
+                  .px(20)
+                  .gap(16)
+                  .items_center()
+                  .justify_center()
+                  .children(creatureCards)
               )
+          )
+          .when(list.length === 0, (el) =>
+            el
+              .child(
+                h_flex()
+                  .flex_1()
+                  .px(20)
+                  .items_end()
+                  .justify_center()
+                  .pb(10)
+                  .child(
+                    div()
+                      .px(12)
+                      .py(6)
+                      .rounded(8)
+                      .bg(glass)
+                      .border_1()
+                      .border_color(t.border)
+                      .text_size(12)
+                      .text_color(t.foreground)
+                      .child("No active agents — start one in a terminal below")
+                  )
+              )
+              .child(roamingLayer)
           )
       )
       // Scrolling marquee ticker strip

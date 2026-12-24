@@ -11,7 +11,7 @@ BACKUP="$HERDR_HOME/backups/ocean-$STAMP"
 LAYOUT="ocean"
 DEFAULT_LAYOUT="ocean-wave"
 LAYOUTS=(ocean ocean-wave ocean-chat)
-MODS=(sea-crew sea-toast sea-status sea-realms sea-reef sea-wave sea-chat)
+MODS=(sea-crew sea-toast sea-status sea-realms sea-reef sea-wave sea-chat sea-prefix)
 THEMES=(reef abyss)
 
 fail() { echo "install.sh: $*" >&2; exit 1; }
@@ -77,6 +77,7 @@ PY
 }
 merge_json settings.json settings.snippet.json
 merge_json programs.json programs.json
+merge_json keys.json keys.json
 
 if command -v herdr-app >/dev/null; then
   for mod in "${MODS[@]}"; do

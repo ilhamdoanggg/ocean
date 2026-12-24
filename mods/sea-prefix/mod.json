@@ -1,0 +1,11 @@
+{
+  "place": "none",
+  "title": "Sea Prefix",
+  "palette": [
+    {
+      "title": "Sea Prefix: open tmux-style key menu",
+      "command": "sea-prefix.open",
+      "words": "tmux prefix ctrl-b pane tab split zoom"
+    }
+  ]
+}

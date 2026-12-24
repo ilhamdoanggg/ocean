@@ -23,6 +23,7 @@ All three layouts share `themes/reef.json` (light), `themes/abyss.json` (dark), 
   - `sea-reef/` — `main.js`, `mod.json`
   - `sea-status/` — `main.js`, `usage.js`, `codex.svg`, `mod.json`
   - `sea-toast/` — `main.js`, `mod.json`
+  - `sea-prefix/` — `main.js`, `mod.json` (tmux-style `Ctrl+B` prefix popup, bound via `keys.json`)
 - `themes/` — `reef.json` (light), `abyss.json` (dark)
 - `backgrounds/ocean/` — `light.png`, `dark.png`
 - `install.sh` — Installs mods, themes, backgrounds, and layouts into `$HERDR_APP_HOME` (default `~/.config/herdr-app`), merges `settings.snippet.json` and `programs.json`, runs `herdr-app check`, and switches to `ocean-wave`.
